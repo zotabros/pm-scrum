@@ -6,20 +6,15 @@ import {
 } from "../telegram.js";
 import { isAllowedChat } from "./auth.js";
 import { logger } from "../logger.js";
-import { getWindow, startOfDayInTz } from "../window.js";
+import { getWindow } from "../window.js";
 import {
-  computeBugStats,
-  computeBurnRate,
-  computeSprintEndCountdown,
-  computeStuckTasks,
-  computeUnassignedCount,
   formatCompletedSection,
   formatDailyBrief,
   formatLlmInsight,
   splitMessage,
 } from "../format.js";
 import { buildDigest, resolveProjectSprintList } from "../digest.js";
-import { dailyBriefNotes } from "../llm.js";
+import { buildBriefNotes, resolveLlmOptions } from "../insights.js";
 import { getChatProject } from "../storage/subscriptions.js";
 import { displayName, type CommandDeps } from "./commands.js";
 
@@ -235,8 +230,7 @@ export async function handleBrief(
     return;
   }
 
-  const apiKey = deps.config.llm.api_key ?? deps.env.ANTHROPIC_API_KEY;
-  if (!deps.config.llm.enabled || !apiKey) {
+  if (!resolveLlmOptions(deps.env, deps.config)) {
     await sendTelegramMessage(
       deps.tg,
       chatId,
@@ -264,34 +258,7 @@ export async function handleBrief(
     const stopTyping = startTypingIndicator(deps.tg, chatId, "typing", threadId);
     try {
       const { digest } = await buildDigest(deps.env, deps.config, p, now);
-      const asOf = startOfDayInTz(now, deps.config.timezone);
-      const countdown = computeSprintEndCountdown(digest.sprint, now, deps.config.timezone);
-      const stuck = computeStuckTasks(digest, asOf);
-
-      digest.briefNotes = await dailyBriefNotes(
-        {
-          apiKey,
-          model: deps.config.llm.model,
-          language: deps.config.llm.language,
-          baseUrl: deps.config.llm.base_url,
-        },
-        digest,
-        runDate,
-        {
-          unassignedCount: computeUnassignedCount(digest),
-          sprintEndCountdown: countdown?.label ?? "không có endDate",
-          topPerformers: digest.leaderboard.slice(0, 5),
-          stuckTasks: stuck.map((s) => ({
-            key: s.task.key,
-            summary: s.task.summary,
-            owner: s.owner,
-            ownerRole: s.ownerRole,
-            days: s.days,
-          })),
-          burnRate: computeBurnRate(digest),
-          bugStats: computeBugStats(digest),
-        },
-      );
+      digest.briefNotes = await buildBriefNotes(deps.env, deps.config, digest, now);
 
       const insight = formatLlmInsight(digest.briefNotes);
       if (insight) {
@@ -410,37 +377,8 @@ export async function handleReport(
         now,
       );
 
-      // Optional LLM insight
-      const apiKey = deps.config.llm.api_key ?? deps.env.ANTHROPIC_API_KEY;
-      if (deps.config.llm.enabled && apiKey) {
-        const asOf = startOfDayInTz(now, deps.config.timezone);
-        const countdown = computeSprintEndCountdown(digest.sprint, now, deps.config.timezone);
-        const stuck = computeStuckTasks(digest, asOf);
-        digest.briefNotes = await dailyBriefNotes(
-          {
-            apiKey,
-            model: deps.config.llm.model,
-            language: deps.config.llm.language,
-            baseUrl: deps.config.llm.base_url,
-          },
-          digest,
-          runDate,
-          {
-            unassignedCount: computeUnassignedCount(digest),
-            sprintEndCountdown: countdown?.label ?? "không có endDate",
-            topPerformers: digest.leaderboard.slice(0, 5),
-            stuckTasks: stuck.map((s) => ({
-              key: s.task.key,
-              summary: s.task.summary,
-              owner: s.owner,
-              ownerRole: s.ownerRole,
-              days: s.days,
-            })),
-            burnRate: computeBurnRate(digest),
-            bugStats: computeBugStats(digest),
-          },
-        );
-      }
+      // Optional LLM insight (null when the LLM is disabled or fails)
+      digest.briefNotes = await buildBriefNotes(deps.env, deps.config, digest, now);
 
       // Message 1: brief + Đã hoàn thành
       const brief = formatDailyBrief({

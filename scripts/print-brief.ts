@@ -2,18 +2,13 @@ import { loadConfig, loadEnv } from "../src/config.js";
 import { reload } from "../src/storage/subscriptions.js";
 import { buildDigest, resolveProjectSprintList } from "../src/digest.js";
 import {
-  computeBugStats,
-  computeBurnRate,
-  computeSprintEndCountdown,
-  computeStuckTasks,
-  computeUnassignedCount,
   escapeMd,
   formatCompletedSection,
   formatDailyBrief,
   formatLlmInsight,
 } from "../src/format.js";
-import { getWindow, startOfDayInTz } from "../src/window.js";
-import { dailyBriefNotes } from "../src/llm.js";
+import { getWindow } from "../src/window.js";
+import { buildBriefNotes } from "../src/insights.js";
 
 async function main(): Promise<void> {
   const env = loadEnv();
@@ -37,35 +32,7 @@ async function main(): Promise<void> {
   for (const p of projects) {
     const { digest } = await buildDigest(env, config, p, now);
 
-    const apiKey = config.llm.api_key ?? env.ANTHROPIC_API_KEY;
-    if (config.llm.enabled && apiKey) {
-      const countdown = computeSprintEndCountdown(digest.sprint, now, config.timezone);
-      const stuck = computeStuckTasks(digest, startOfDayInTz(now, config.timezone));
-      digest.briefNotes = await dailyBriefNotes(
-        {
-          apiKey,
-          model: config.llm.model,
-          language: config.llm.language,
-          baseUrl: config.llm.base_url,
-        },
-        digest,
-        runDate,
-        {
-          unassignedCount: computeUnassignedCount(digest),
-          sprintEndCountdown: countdown?.label ?? "không có endDate",
-          topPerformers: digest.leaderboard.slice(0, 5),
-          stuckTasks: stuck.map((s) => ({
-            key: s.task.key,
-            summary: s.task.summary,
-            owner: s.owner,
-            ownerRole: s.ownerRole,
-            days: s.days,
-          })),
-          burnRate: computeBurnRate(digest),
-          bugStats: computeBugStats(digest),
-        },
-      );
-    }
+    digest.briefNotes = await buildBriefNotes(env, config, digest, now);
 
     const brief = formatDailyBrief({
       digest,
