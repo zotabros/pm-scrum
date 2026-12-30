@@ -70,7 +70,7 @@ export function startWebhookServer(opts: WebhookServerOptions): { close: () => P
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     void handleRequest(req, res, opts, expectedPath);
   });
-  server.listen(opts.port, () => {
+  server.listen(opts.port, "127.0.0.1", () => {
     logger.info({ port: opts.port }, "webhook server listening");
   });
   return {
