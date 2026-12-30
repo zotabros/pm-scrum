@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import "dotenv/config";
+import { logger } from "./logger.js";
 
 const ProjectSchema = z.object({
   key: z.string().min(1),
@@ -18,12 +19,11 @@ const ConfigSchema = z.object({
   llm: z
     .object({
       enabled: z.boolean().default(false),
-      model: z.string().default("claude-haiku-4-5-20251001"),
+      model: z.string().default("claude-opus-5-6"),
       language: z.string().default("vi"),
-      base_url: z.string().url().optional(),
       api_key: z.string().min(1).optional(),
     })
-    .default({ enabled: false, model: "claude-haiku-4-5-20251001", language: "vi" }),
+    .default({ enabled: false, model: "claude-opus-5-6", language: "vi" }),
   hours_calculation: z
     .object({ business_hours_only: z.boolean().default(false) })
     .default({ business_hours_only: false }),
@@ -122,6 +122,11 @@ export function loadConfig(path = "config.yaml"): Config {
   const parsed = ConfigSchema.safeParse(raw);
   if (!parsed.success) {
     throw new Error(`Invalid config: ${parsed.error.message}`);
+  }
+  if (raw?.llm?.base_url) {
+    logger.warn(
+      "llm.base_url is no longer supported and is ignored: calls go straight to the Claude API, so llm.api_key must be an Anthropic key",
+    );
   }
   return parsed.data;
 }

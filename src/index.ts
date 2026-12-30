@@ -7,6 +7,7 @@ import { formatDigest, splitMessage } from "./format.js";
 import { sendTelegramMessage, sendTelegramPhoto } from "./telegram.js";
 import { reload as reloadSubscriptions } from "./storage/subscriptions.js";
 import { buildDigest, resolveProjectSprintList } from "./digest.js";
+import { buildHealthNote } from "./insights.js";
 import { loadProjectNames } from "./bot/project-names.js";
 import type { Env } from "./config.js";
 
@@ -83,6 +84,7 @@ async function main(): Promise<void> {
         p,
         now,
       );
+      digest.llmNote = await buildHealthNote(env, config, digest);
       const message = formatDigest({
         digest,
         runDate,

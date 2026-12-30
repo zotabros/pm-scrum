@@ -23,7 +23,6 @@ import {
 } from "./aggregate.js";
 import { computeLeaderboard, formatRecentAdditionsCaption } from "./format.js";
 import { safeBuildBurndownPng } from "./burndown.js";
-import { sprintHealthNote } from "./llm.js";
 import { getChats, listSubscribed } from "./storage/subscriptions.js";
 import type { JiraIssue, JiraSprint, ProjectDigest } from "./types.js";
 
@@ -268,23 +267,6 @@ export async function buildDigest(
     timezone: config.timezone,
     scopeCreep,
   };
-
-  const apiKey = config.llm.api_key ?? env.ANTHROPIC_API_KEY;
-  if (config.llm.enabled && apiKey) {
-    const runDate = new Intl.DateTimeFormat("en-CA", {
-      timeZone: config.timezone,
-    }).format(now);
-    digest.llmNote = await sprintHealthNote(
-      {
-        apiKey,
-        model: config.llm.model,
-        language: config.llm.language,
-        baseUrl: config.llm.base_url,
-      },
-      digest,
-      runDate,
-    );
-  }
 
   const burndownTitle = `Burndown — ${project.projectName} — ${project.sprint.name}`;
   const burndownPng = await safeBuildBurndownPng(

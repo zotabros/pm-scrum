@@ -12,18 +12,13 @@ import { loadConfig, loadEnv } from "../src/config.js";
 import { reload } from "../src/storage/subscriptions.js";
 import { buildDigest, resolveProjectSprintList } from "../src/digest.js";
 import {
-  computeBugStats,
-  computeBurnRate,
-  computeSprintEndCountdown,
-  computeStuckTasks,
-  computeUnassignedCount,
   formatDigest,
   formatLlmInsight,
   splitMessage,
   vietnameseWeekday,
 } from "../src/format.js";
-import { getWindow, startOfDayInTz } from "../src/window.js";
-import { dailyBriefNotes } from "../src/llm.js";
+import { getWindow } from "../src/window.js";
+import { buildBriefNotes, buildHealthNote } from "../src/insights.js";
 import { sendTelegramMessage, sendTelegramPhoto } from "../src/telegram.js";
 
 async function main(): Promise<void> {
@@ -59,36 +54,8 @@ async function main(): Promise<void> {
   );
 
   // Generate LLM "Điểm cần quan tâm" (briefNotes) for message 4.
-  const apiKey = config.llm.api_key ?? env.ANTHROPIC_API_KEY;
-  if (config.llm.enabled && apiKey) {
-    const asOf = startOfDayInTz(now, config.timezone);
-    const countdown = computeSprintEndCountdown(digest.sprint, now, config.timezone);
-    const stuck = computeStuckTasks(digest, asOf);
-    digest.briefNotes = await dailyBriefNotes(
-      {
-        apiKey,
-        model: config.llm.model,
-        language: config.llm.language,
-        baseUrl: config.llm.base_url,
-      },
-      digest,
-      runDate,
-      {
-        unassignedCount: computeUnassignedCount(digest),
-        sprintEndCountdown: countdown?.label ?? "không có endDate",
-        topPerformers: digest.leaderboard.slice(0, 5),
-        stuckTasks: stuck.map((s) => ({
-          key: s.task.key,
-          summary: s.task.summary,
-          owner: s.owner,
-          ownerRole: s.ownerRole,
-          days: s.days,
-        })),
-        burnRate: computeBurnRate(digest),
-        bugStats: computeBugStats(digest),
-      },
-    );
-  }
+  digest.llmNote = await buildHealthNote(env, config, digest);
+  digest.briefNotes = await buildBriefNotes(env, config, digest, now);
 
   // Msg 1: sprint digest
   const message = formatDigest({ digest, runDate, weekdayLabel, windowLabel, windowDateLabel });

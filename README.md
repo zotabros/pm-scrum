@@ -43,9 +43,9 @@ npm run build
    ```
 4. Subscribe group → project được quản lý qua bot command `/project` (xem mục 3).
 
-### 1.3. (Optional) LLM sprint-health note
+### 1.3. (Optional) Nhận xét tiến độ bằng Claude
 
-Set `ANTHROPIC_API_KEY` trong `.env` và bật `llm.enabled: true` trong `config.yaml`. Mỗi sprint/ngày gọi Claude Haiku 1 lần, cache tại `.cache/llm-notes.json`.
+Set `ANTHROPIC_API_KEY` trong `.env` và bật `llm.enabled: true` trong `config.yaml`. Dùng cho nhận định ngắn trong digest hàng ngày và mục "ĐIỂM CẦN QUAN TÂM" của `/brief`, `/report`. Model đặt ở `llm.model` (mặc định `claude-opus-5-6`). Kết quả cache tại `.cache/llm-responses.json` theo nội dung prompt: số liệu sprint đổi thì tạo nhận xét mới.
 
 ## 1.4. Bot server (webhook + /project subscription)
 
