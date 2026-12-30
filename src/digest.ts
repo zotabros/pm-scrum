@@ -9,6 +9,7 @@ import {
 } from "./jira/discover.js";
 import { searchJql } from "./jira/issues.js";
 import {
+  backfillResolutionDates,
   bucketSprintIssuesAt,
   detectScopeCreep,
   detectWorkingSaturdays,
@@ -141,6 +142,17 @@ export async function buildDigest(
   const sprintIssues = await searchJql(client, `sprint = ${project.sprint.id}`);
   const expandedAll = await expandSprintIssuesWithSubtasks(client, sprintIssues);
 
+  const changelogCache = await prefetchChangelogs(
+    client,
+    expandedAll
+      .filter((i) => !(i.fields.subtasks && i.fields.subtasks.length > 0))
+      .map((i) => i.key),
+  );
+  const backfilled = backfillResolutionDates(expandedAll, statusMeta, changelogCache);
+  if (backfilled > 0) {
+    logger.info({ project: project.key, backfilled }, "resolution dates derived from changelog");
+  }
+
   // Drop tasks resolved BEFORE this sprint started. They were carried over
   // from a previous sprint already-done and would otherwise be miscounted as
   // work delivered in this sprint (inflating done counts, leaderboard, and
@@ -166,11 +178,6 @@ export async function buildDigest(
       "excluded pre-sprint-start resolved tasks (carryover already-done)",
     );
   }
-
-  const leafKeys = expandedIssues
-    .filter((i) => !(i.fields.subtasks && i.fields.subtasks.length > 0))
-    .map((i) => i.key);
-  const changelogCache = await prefetchChangelogs(client, leafKeys);
 
   // Live snapshot: state at `now`. Counts, burndown caption, and chart all
   // share the same cutoff so totals never disagree. Scope creep (issues added

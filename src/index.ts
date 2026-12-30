@@ -74,6 +74,7 @@ async function main(): Promise<void> {
   logger.info({ count: projects.length }, "projects with active sprints");
 
   let successCount = 0;
+  let failedSends = 0;
   for (const p of projects) {
     try {
       const { digest, burndownPng, burndownCaption } = await buildDigest(
@@ -89,6 +90,7 @@ async function main(): Promise<void> {
         windowLabel,
         windowDateLabel,
       });
+      let sent = 0;
       if (cli.dryRun) {
         process.stdout.write(
           `\n===== ${p.key} -> [${p.chatIds.join(", ")}] =====\n${message}\n`,
@@ -119,7 +121,9 @@ async function main(): Promise<void> {
                 );
               }
             }
+            sent += 1;
           } catch (err) {
+            failedSends += 1;
             logger.error(
               { project: p.key, chatId, err: (err as Error).message },
               "send to chat failed",
@@ -127,11 +131,15 @@ async function main(): Promise<void> {
           }
         }
       }
-      successCount += 1;
-      logger.info(
-        { project: p.key, issues: digest.counts.total, chats: p.chatIds.length },
-        "delivered",
-      );
+      if (cli.dryRun) {
+        successCount += 1;
+      } else if (sent > 0) {
+        successCount += 1;
+        logger.info(
+          { project: p.key, issues: digest.counts.total, sent, chats: p.chatIds.length },
+          "delivered",
+        );
+      }
     } catch (err) {
       logger.error(
         { project: p.key, err: (err as Error).message },
@@ -140,9 +148,10 @@ async function main(): Promise<void> {
     }
   }
 
-  await pingHealthcheck(env.HEALTHCHECK_URL);
-  logger.info({ successCount, total: projects.length }, "run complete");
-  if (successCount === 0 && projects.length > 0) {
+  const failed = failedSends > 0 || successCount < projects.length;
+  if (!failed) await pingHealthcheck(env.HEALTHCHECK_URL);
+  logger.info({ successCount, failedSends, total: projects.length }, "run complete");
+  if (failed) {
     process.exitCode = 1;
   }
 }

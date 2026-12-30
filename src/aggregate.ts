@@ -330,6 +330,42 @@ export async function prefetchChangelogs(
   return cache;
 }
 
+/**
+ * Some Jira workflows never set a resolution, so `resolutiondate`
+ * stays empty on done issues. Fill it in place from the changelog: the moment
+ * the issue entered its current unbroken run of "done"-category statuses.
+ * Issues with no changelog (fetch failed) are left untouched.
+ */
+export function backfillResolutionDates(
+  issues: JiraIssue[],
+  statusMeta: Map<string, StatusMeta>,
+  changelogCache: Map<string, JiraChangelogEntry[]>,
+): number {
+  let filled = 0;
+  for (const issue of issues) {
+    const f = issue.fields;
+    if (f.resolutiondate || f.status.statusCategory.key !== "done") continue;
+    const changelog = changelogCache.get(issue.key) ?? [];
+    if (changelog.length === 0) continue;
+    const transitions = changelog
+      .flatMap((h) =>
+        h.items
+          .filter((i) => i.field === "status")
+          .map((i) => ({ at: h.created, to: i.toString })),
+      )
+      .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+    let doneAt: string | null = transitions.length === 0 ? (f.created ?? null) : null;
+    for (const t of transitions) {
+      if (categoryFor(t.to ?? "", statusMeta) === "done") doneAt ??= t.at;
+      else doneAt = null;
+    }
+    if (!doneAt) continue;
+    f.resolutiondate = doneAt;
+    filled += 1;
+  }
+  return filled;
+}
+
 export async function fetchCompletedInWindow(
   client: AxiosInstance,
   expandedIssues: JiraIssue[],
